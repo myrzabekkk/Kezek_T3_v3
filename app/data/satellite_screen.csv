@@ -1,0 +1,3 @@
+split,crops,fields,stressed_share,flagged_share,screen_recall,screen_precision,lift_vs_random,pixel_m,flag_share,crop_min_share,note
+val,1960,123,0.6530612244897959,0.2372448979591837,0.2296875,0.632258064516129,0.9681451612903225,10,0.15,0.25,simulated from aerial images
+test,1729,124,0.606709080393291,0.23019086176980913,0.223069590085796,0.5879396984924623,0.9690636212521138,10,0.15,0.25,simulated from aerial images

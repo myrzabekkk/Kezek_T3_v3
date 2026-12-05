@@ -17,12 +17,30 @@ def load_config():
         "drone_parts_usd": 745
     }
 
+def load_real_business_data():
+    """Загружает реальные данные сравнения или сводки из папки app/data/"""
+    data_dir = Path("app/data")
+    for filename in ["v2_v3_compare.csv", "e4_summary.csv", "scores.csv"]:
+        file_path = data_dir / filename
+        if file_path.exists():
+            try:
+                return pd.read_csv(file_path)
+            except Exception:
+                pass
+    return None
+
 def render():
     config = load_config()
     
     st.title("💼 Бизнес-модель и экономика Kezek v3")
     st.markdown("**Правило:** Мы продаем только тем компаниям, которые теряют свои деньги при провале конкретного фермерского хозяйства (сахарные заводы, банки, хлопковые кластеры)[cite: 1]. Фермеры получают алерты бесплатно[cite: 1].")
     
+    # Попытка подгрузить реальный файл с данными для демонстрации интеграции Tech 2
+    real_data = load_real_business_data()
+    if real_data is not None and not real_data.empty:
+        with st.expander("📈 Сводные данные Tech 2 / Экономика (интегрировано из app/data/)"):
+            st.dataframe(real_data.head(5), use_container_width=True)
+
     st.divider()
     
     # Блок 1: Интерактивный калькулятор пилота

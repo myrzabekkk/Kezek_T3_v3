@@ -1,4 +1,6 @@
-"""T2: NDVI and simple image features, one row per 512 px crop."""
+"""T2: NDVI and simple image features, one row per 512 px crop.
+v2: the 15 features in model.FEATURES. v3 adds plant-only stats, plant_cover and SAVI
+(features_v3); model.add_relative turns them field-relative."""
 from __future__ import annotations
 
 import numpy as np
@@ -23,7 +25,46 @@ def features(rgb, nir, valid):
     f["ndvi_std"] = float(ndvi[v].std())
     f["ndvi_low_share"] = float((ndvi[v] < 0.3).mean())
     f["green_texture"] = float(np.abs(gx[v]).mean() + np.abs(gy[v]).mean())
+    f.update(features_v3(r, g, b, n, ndvi, v))
     return f
+
+
+PLANT_NDVI = 0.2  # pixels above this NDVI count as plant (v3); same threshold as E4's soil mask
+
+
+def features_v3(r, g, b, n, ndvi, v, plant_ndvi=PLANT_NDVI):
+    """v3 raw features: plant-only colour/NIR stats, plant cover share, SAVI.
+    Bands are already scaled 0-1 by data.read. Field-relative versions are added later
+    (model.add_relative), because they need every crop of the field."""
+    plant = v & (ndvi > plant_ndvi)
+    f = {"plant_cover": float(plant.sum() / max(int(v.sum()), 1))}
+    for name, ch in [("r", r), ("g", g), ("b", b), ("nir", n), ("ndvi", ndvi)]:
+        if plant.any():
+            f[f"plant_{name}_mean"] = float(ch[plant].mean())
+            f[f"plant_{name}_std"] = float(ch[plant].std())
+        else:  # no plants in the crop: leave missing, the model handles NaN
+            f[f"plant_{name}_mean"] = float("nan")
+            f[f"plant_{name}_std"] = float("nan")
+    savi = (n - r) * 1.5 / (n + r + 0.5)
+    sv = savi[v]
+    f["savi_p10"] = float(np.percentile(sv, 10))
+    f["savi_p50"] = float(np.percentile(sv, 50))
+    f["savi_mean"] = float(sv.mean())
+    return f
+
+
+def lighten_soil(rgb, nir, valid, factor=1.3, soil_ndvi=PLANT_NDVI):
+    """E4: brighten soil pixels only (NDVI below `soil_ndvi`, inside the valid area) by
+    `factor` on RGB and NIR, clipped to the valid 0-1 range. Plant pixels are untouched."""
+    if nir.ndim == 3:
+        nir = nir[..., 0]
+    r, n = rgb[..., 0], nir
+    ndvi = (n - r) / (n + r + 1e-6)
+    soil = valid & (ndvi < soil_ndvi)
+    rgb2, nir2 = rgb.copy(), nir.copy()
+    rgb2[soil] = np.clip(rgb2[soil] * factor, 0.0, 1.0)
+    nir2[soil] = np.clip(nir2[soil] * factor, 0.0, 1.0)
+    return rgb2, nir2
 
 
 def _tiles(h, w, size):
@@ -63,4 +104,4 @@ def process_record(rec: dict, targets: list[str], min_share: float, min_valid: f
     return rows
 
 
-__all__ = ["features", "process_record"]
+__all__ = ["features", "features_v3", "lighten_soil", "process_record"]

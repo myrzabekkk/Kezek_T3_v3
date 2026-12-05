@@ -11,6 +11,37 @@ from sklearn.metrics import roc_auc_score
 FEATURES = ["r_mean", "r_std", "g_mean", "g_std", "b_mean", "b_std", "nir_mean", "nir_std",
             "ndvi_p10", "ndvi_p50", "ndvi_p90", "ndvi_mean", "ndvi_std", "ndvi_low_share",
             "green_texture"]
+FEATURES_V2 = FEATURES  # the 15 v2 features, kept so v2 and v3 can be compared
+
+# v3: look at plants, not soil.
+#  - plant-only colour/NIR/NDVI stats (pixels with NDVI > 0.2) and plant_cover
+#  - SAVI p10/p50/mean
+#  - every feature except plant_cover made field-relative (minus that field's median),
+#    so a light or dark field is compared with itself, like the NDVI field_dev baseline.
+#  - plus the raw (not field-relative) plant-only and NDVI stats, which do not follow soil
+#    brightness: plant pixels are not soil, and NDVI is a ratio, so a brighter soil (same
+#    factor on red and NIR) leaves it unchanged. Raw SAVI is NOT kept raw: its +0.5 term
+#    makes it move with soil brightness, so SAVI enters field-relative only.
+#  Raw colours of the whole crop (r_mean, ...), which follow the soil, are left out.
+#  Why the raw stats: with field-relative features only, validation AUC fell to 0.689
+#  (drydown often covers a whole field, and the field median removes that). Chosen on
+#  validation only (Dec 5, 2026): all-relative 0.689, + raw plant-only 0.816,
+#  + raw plant-only and raw NDVI 0.823 (this list), + raw SAVI too 0.823.
+PLANT_STATS = [f"plant_{c}_{s}" for c in ("r", "g", "b", "nir", "ndvi") for s in ("mean", "std")]
+NDVI_STATS = ["ndvi_p10", "ndvi_p50", "ndvi_p90", "ndvi_mean", "ndvi_std", "ndvi_low_share"]
+V3_RAW = (["plant_cover"] + PLANT_STATS + ["savi_p10", "savi_p50", "savi_mean"]
+          + NDVI_STATS + ["green_texture"])
+FEATURES_V3 = (["plant_cover"] + [c + "_rel" for c in V3_RAW]   # field-relative
+               + PLANT_STATS + NDVI_STATS)                       # soil-robust raw stats
+
+
+def add_relative(df: pd.DataFrame, cols=V3_RAW) -> pd.DataFrame:
+    """Add <col>_rel = col - median of col over the crops of the same field.
+    Label-free (uses features only), and fields never cross train/val/test."""
+    df = df.copy()
+    for c in cols:
+        df[c + "_rel"] = df[c] - df.groupby("field_id")[c].transform("median")
+    return df
 
 
 # ---------- metrics ----------
